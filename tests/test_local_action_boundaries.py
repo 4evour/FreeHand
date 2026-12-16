@@ -127,7 +127,7 @@ def test_status_of_an_ordinary_repository_is_unchanged(tmp_path):
     status = workbench.git_status(cwd)
     codes = {f["path"]: (f["index"], f["worktree"]) for f in status["files"]}
     assert codes == {"a.txt": (" ", "M"), "new.txt": ("?", "?")}
-    assert all("unchecked" not in f for f in status["files"])
+    assert not any(f.get("unchecked") for f in status["files"])     # a global filter (git-lfs) may be configured
     git(cwd, "rm", "-q", "-f", "a.txt")
     assert {f["path"]: f["index"] for f in workbench.git_status(cwd)["files"]}["a.txt"] == "D"
 
