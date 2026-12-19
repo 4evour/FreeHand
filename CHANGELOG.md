@@ -6,6 +6,45 @@ All notable changes to Freehand are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-19
+
+### Added
+- An AI/ML API service preset next to OpenRouter: `freehand login aimlapi`, the terminal `/login` picker and
+  Settings → Models → Add connection (#253).
+- Web, desktop and terminal accept up to eight images of up to 20 MB each and shrink larger ones locally before
+  sending; the originals are not changed (#620). The terminal uses Pillow for this, now a dependency.
+- The desktop image viewer can copy or save the current picture (#619).
+- The model picker and composer show the saved connection behind each model (#618).
+- While a command runs, Freehand keeps a cached Anthropic prompt warm with a refresh every 240 seconds by default
+  (#715). Refreshes are paid requests with `max_tokens: 0`; set `cache_keepalive_s` to `0` to turn them off.
+
+### Changed
+- Copilot sessions report the active prompt window and the imported context size (#679).
+- Images and files sent with a message appear together above its bubble (#680); the folded Conversations heading
+  shows working and unread activity (#702); Shift+Enter keeps the composer at the caret in long drafts (#703);
+  switching between long conversations in web and desktop is faster (#780).
+
+### Security
+- `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are sent only to OpenAI's and Anthropic's own addresses (#498). A session
+  with an `api_base` of its own sends no key unless one is named. **Breaking:** add `--api-key-env OPENAI_API_KEY`
+  (or `"api_key_env"` in `config.json`) to keep sending the OpenAI key to an address of your own.
+- An HTTP MCP server's redirects are no longer followed, so its headers are only sent to the configured address (#588).
+- Helper processes no longer import modules from the project folder; Git panel reads run no repository-configured
+  hooks or filters; push updates exactly the confirmed branch; cleanup and undo never follow a link out of their
+  folder (#743). Branch and remote names that start with `-` are refused (#563).
+
+### Fixed
+- A local image path or `file:` URL the model puts in its transcript no longer wedges a session (#650, #678).
+  Explicit local images are saved once in the session and sent as data in the provider's own format; an image that
+  cannot be read becomes a text note instead of failing every later request.
+- Chat Completions requests stay valid after transcript edits (#263, #239): Responses-style text parts are converted
+  on the wire, and a `messages[N]` schema rejection restores the last accepted transcript.
+- A model call no longer waits forever on a connection that carries only keep-alives (#483). With no part of the
+  reply for four times `stream_idle_timeout_ms` (20 minutes by default), the call is cut and retried.
+- Headless runs use the session's working directory from `config.json` for hooks and command expansion (#199).
+- Stopping a turn saves it before the session lock is released, so a second window cannot lose a message (#369, #497).
+- Undo no longer restores unrelated files whose names match a glob-like file name (#534, #559).
+
 ## [0.1.5] - 2026-12-09
 
 ### Changed
