@@ -1107,7 +1107,7 @@ function settle(change) {
 function foldTurn(end = view.clock) {
   const root = view.replayRoot || log;
   const stick = nearBottom();
-  const reading = root === log && !view.replaying ? readingPosition() : null;
+  const reading = stick || root !== log || view.replaying ? null : readingPosition();
   const finished = end;
   let nodes = [];
   let last = null;                                    // the nodes after the turn's last message from the person

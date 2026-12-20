@@ -345,6 +345,23 @@ def test_finishing_a_turn_keeps_a_scrolled_up_reader_in_place(page, command, car
 
 
 @pytest.mark.parametrize("command", [None, "echo ready"], ids=["reply-only", "command-then-reply"])
+def test_finishing_a_turn_keeps_a_scrolled_up_reader_in_place_with_motion(page, command):
+    page.call("Emulation.setEmulatedMedia", {"features": [
+        {"name": "prefers-reduced-motion", "value": "no-preference"}]})
+    stream_tips(page, command)
+    page.eval("toBottom(); log.scrollTop -= 420; followScroll()")
+    visible = visible_reader(page)
+    assert visible, "no paragraph visible after scrolling up"
+    text, top = visible
+    page.eval("show({type: 'turn_end', status: 'done'})")
+    # settle() animates the retained nodes from their old positions; the paragraph being read must not be animated.
+    assert abs(paragraph_top(page, text) - top) < 1
+    page.eval("Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))).then(() => true)")
+    assert abs(paragraph_top(page, text) - top) < 1
+    assert page.eval("view.stuck") is False
+
+
+@pytest.mark.parametrize("command", [None, "echo ready"], ids=["reply-only", "command-then-reply"])
 def test_finishing_a_turn_at_the_bottom_keeps_following(page, command):
     stream_tips(page, command)
     page.eval("toBottom()")
