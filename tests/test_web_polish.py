@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 import browser_ui as ui
 import test_web_timeline as timeline
 
@@ -284,6 +286,72 @@ def test_while_the_model_works_its_line_stays_at_the_foot_and_what_it_says_comes
     page.eval("view.state = {busy: false}; show({type: 'turn_end', status: 'done'})")
     assert page.eval(order) == ["you", "line", "say:All"]
     assert page.eval("log.querySelector('.turn > summary').textContent").startswith("Worked")
+
+
+def stream_tips(page, command=None):
+    page.eval(f"drawHistory({json.dumps(timeline.history(8))}); view.session = 'fixture'; "
+              "view.state = {busy: true}; show({type: 'user', n: 8, text: 'Write gardening tips'}); "
+              "show({type: 'model_call', turn: 1})")
+    if command:
+        page.eval(f"show({{type: 'tool_start', name: 'bash', args: {{command: {json.dumps(command)}}}}}); "
+                  "show({type: 'tool_end', name: 'bash', ok: true, output: 'ready', status: '0.1s'}); "
+                  "show({type: 'model_call', turn: 2})")
+    tips = "\n\n".join(f"Tip {i}: water the soil and give the plant enough light." for i in range(1, 41))
+    page.eval(f"show({{type: 'text', delta: {json.dumps(tips)}}}); show({{type: 'block_end'}})")
+    page.wait_for("view.paced.size === 0 && log.textContent.includes('Tip 40: water the soil')")
+
+
+def visible_reader(page):
+    return page.eval("""(() => {
+      const top = log.getBoundingClientRect().top, bottom = top + log.clientHeight;
+      const paragraph = [...log.querySelectorAll('.say:not(.think) p')].find((p) => {
+        const r = p.getBoundingClientRect();
+        return r.top >= top && r.bottom <= bottom;
+      });
+      return paragraph ? [paragraph.textContent, paragraph.getBoundingClientRect().top] : null;
+    })()""")
+
+
+def paragraph_top(page, text):
+    return page.eval(f"(() => {{ const p = [...log.querySelectorAll('.say:not(.think) p')]"
+                     f".find((p) => p.textContent === {json.dumps(text)}); "
+                     "return p ? p.getBoundingClientRect().top : null; })()")
+
+
+@pytest.mark.parametrize("command, caret", [
+    (None, True), (None, False), ("echo ready", True), ("echo ready", False),
+], ids=["reply-only", "reply-only-no-caret", "command-then-reply", "command-then-reply-no-caret"])
+def test_finishing_a_turn_keeps_a_scrolled_up_reader_in_place(page, command, caret):
+    if not caret:
+        page.eval("document.caretRangeFromPoint = undefined")    # Firefox, or any browser without caretRangeFromPoint
+    stream_tips(page, command)
+    page.eval("toBottom()")
+    page.eval("log.scrollTop -= 420; followScroll()")
+    assert not page.eval("view.stuck")
+    visible = visible_reader(page)
+    assert visible, "no paragraph visible after scrolling up"
+    text, top = visible
+    scroll = page.eval("log.scrollTop")
+    # More text still arrives while the person reads: it must neither pull them down nor move the paragraph.
+    page.eval("show({type: 'text', delta: '\\n\\nA later streamed paragraph.'}); show({type: 'block_end'})")
+    page.wait_for("[...log.querySelectorAll('.say:not(.think) p')]"
+                  ".some((p) => p.textContent.includes('A later streamed paragraph.'))")
+    assert page.eval("log.scrollTop") == scroll
+    assert abs(paragraph_top(page, text) - top) < 1
+    # Finishing the turn folds the live line; the paragraph being read stays on the same screen line.
+    page.eval("show({type: 'turn_end', status: 'done'})")
+    assert abs(paragraph_top(page, text) - top) < 1
+    assert page.eval("view.stuck") is False
+
+
+@pytest.mark.parametrize("command", [None, "echo ready"], ids=["reply-only", "command-then-reply"])
+def test_finishing_a_turn_at_the_bottom_keeps_following(page, command):
+    stream_tips(page, command)
+    page.eval("toBottom()")
+    page.wait_for("fromBottom() < 2")
+    page.eval("show({type: 'turn_end', status: 'done'})")
+    page.wait_for("Boolean(document.querySelector('#log .say.final')) && fromBottom() < 2")
+    assert page.eval("view.stuck && !view.unseenContent")
 
 
 def test_the_window_edges_are_not_drag_regions_under_an_open_dialog_or_menu(page):

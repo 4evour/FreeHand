@@ -1107,8 +1107,7 @@ function settle(change) {
 function foldTurn(end = view.clock) {
   const root = view.replayRoot || log;
   const stick = nearBottom();
-  const anchor = view.replaying ? null : root.lastElementChild;
-  const top = anchor ? anchor.getBoundingClientRect().top : 0;
+  const reading = stick || view.replaying ? null : readingPosition();
   const finished = end;
   let nodes = [];
   let last = null;                                    // the nodes after the turn's last message from the person
@@ -1135,7 +1134,7 @@ function foldTurn(end = view.clock) {
     }
   }
   if (stick) toBottom();                              // else what the person is reading stays where it is
-  else if (anchor) log.scrollTop += anchor.getBoundingClientRect().top - top;
+  else restoreReading(reading);
 }
 
 function setWorking(on) {
